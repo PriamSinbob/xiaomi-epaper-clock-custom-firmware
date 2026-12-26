@@ -44,6 +44,12 @@ const CLOCK = (() => {
     if (device.gatt.connected) return device.gatt;
     try { return await within(device.gatt.connect(), ms, 'Connecting'); } catch (e) { try { device.gatt.disconnect(); } catch {} throw e; }
   }
+  /** Hangs up. The computer needs some seconds to really end a connection, until then it would hand out the old one again */
+  async function pause(device, wait) { try { device.gatt.disconnect(); } catch {} await wait(4000); }
+  /** Connects, with patience: with weak reception it often works only after several attempts */
+  async function link(device, tries, log, wait) {
+    for (let n = 1; ; n++) try { return await connect(device); } catch (e) { log(`No connection (${n}): ${e.message}`); if (n === tries) throw e; await pause(device, wait); }
+  }
   async function read(gatt, service, characteristic) {
     const c = await within((await within(gatt.getPrimaryService(service), 30000, 'Service')).getCharacteristic(characteristic), 15000, 'Characteristic');
     return within(c.readValue(), 15000, 'Reading');
@@ -66,8 +72,26 @@ const CLOCK = (() => {
     return info;
   }
 
+  /** Connects and identifies, again and again for up to 5 minutes. stopped() says that the person does not want to wait any longer */
+  async function reach(device, say, log = () => {}, stopped = () => false, wait = sleep) {
+    let held = 0; const end = Date.now() + 300000, halt = () => { if (stopped()) throw Object.assign(new Refusal('Stopped. Nothing was changed.'), { stopped: true }); };
+    for (let n = 1; ; n++) {
+      const began = Date.now(), after = () => `after ${((Date.now() - began) / 1000).toFixed(1)} s`; let connected = false;
+      say(n === 1 ? 'Connecting. This can take a minute.' : `${held ? 'The clock answered, but the connection broke off.' : 'No connection yet.'} Trying again (${n}) …`);
+      try { const gatt = await connect(device); connected = true; log(`Connected ${after()}`); const info = await identify(gatt); log(`Identified ${after()}`); return info; }
+      catch (e) {
+        log(`Attempt ${n}, ${connected ? 'connection lost' : 'no connection'} ${after()}: ${e.name}: ${e.message}`); held += connected;
+        if (e instanceof Refusal) { device.gatt.disconnect(); throw e; }
+        halt();
+        if (n >= 20 || Date.now() > end) throw new Error(held ? 'The clock answers, but the connection breaks off every time. Switch Bluetooth off on your phone, remove the clock from this computer’s Bluetooth settings if it is listed there, put it right next to the computer and press “Connect” again.'
+          : 'The clock can’t be reached. Take its batteries out for 10 seconds, put them back in and press “Connect” again.');
+        await pause(device, wait); halt();
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- the update
-  async function transfer(gatt, data, size, progress) {
+  async function transfer(gatt, data, size, progress, log) {
     const service = await within(gatt.getPrimaryService(UPDATE), 30000, 'Update service'), c = {};
     for (const [k, uuid] of Object.entries(U)) c[k] = await within(service.getCharacteristic(uuid), 15000, 'Update service');
     const write = (what, bytes) => within(what.writeValueWithResponse(bytes), 20000, 'Writing');
@@ -80,14 +104,19 @@ const CLOCK = (() => {
         if (Date.now() >= end) throw new Error('The clock did not confirm');
         await new Promise(r => { wake = r; setTimeout(r, Math.min(500, Math.max(1, end - Date.now()))); });
       }
-      const s = got.shift(); if (s === 3 && code !== 3) return expect(code, end - Date.now());      // the end of an earlier attempt
+      const s = got.shift(); if (s === 3 && code !== 3 || s === 0x10 && code === 2) return expect(code, end - Date.now());      // a late answer to an earlier attempt
       if (s !== code) throw Object.assign(new Refusal(`The clock refused the update: ${REASONS[s] || 'code ' + hex(s)}. It keeps its present firmware.`), { code: s });
     };
     c.status.addEventListener('characteristicvaluechanged', heard); gatt.device.addEventListener('gattserverdisconnected', gone);
     let begun = false, ended = false;
     try {
-      await within(c.status.startNotifications(), 15000, 'Notifications');
-      await write(c.memory, le(0x13000000, 4)); await expect(0x10, 20000); begun = true;       // flash memory, the older of the two slots
+      for (let n = 1; ; n++) {
+        await within(c.status.startNotifications(), 15000, 'Notifications'); await write(c.memory, le(0x13000000, 4));       // flash memory, the older of the two slots
+        try { await expect(0x10, 8000); begun = true; break; } catch (e) {
+          if (n === 3 || e instanceof Refusal || !gatt.connected) throw e;
+          log('No answer, asking for notifications once more'); try { await within(c.status.stopNotifications(), 5000, 'Notifications'); } catch {}      // the computer may think that they are still on since the last connection
+        }
+      }
       await write(c.pins, le(0x05060300, 4));
       while (data.length % size === 1) size--;                           // the last block has to be more than the checksum
       let said = 0;
@@ -124,8 +153,8 @@ const CLOCK = (() => {
     let size = BLOCK;
     for (let attempt = 1; ; attempt++) {
       try {
-        say(attempt === 1 ? 'Connecting …' : 'Connecting again …'); const gatt = await connect(device);
-        say('Sending the new firmware. Keep the clock next to this device.'); progress(0); await transfer(gatt, packet(image), size, progress); break;
+        say(attempt === 1 ? 'Connecting …' : 'The connection broke off. Connecting again …'); const gatt = await link(device, 8, log, wait);
+        say('Sending the new firmware. Keep the clock next to this device.'); progress(0); await transfer(gatt, packet(image), size, progress, log); break;
       } catch (e) {
         log(`Attempt ${attempt}: ${e.message}`);
         if (e instanceof Refusal) throw e;
@@ -133,8 +162,8 @@ const CLOCK = (() => {
         if (e.ended) {                                                   // everything was sent, only the answer is missing. Sending again would replace the firmware in the other slot: look first
           say('The clock is restarting …'); await wait(3000); const maker = await restart(device, log, wait); if (maker === wanted) return device.gatt;
         }
-        if (attempt === 4) throw new Error(`${e.message}. The clock keeps its present firmware. Put it next to this device and try again.`);
-        await wait(e instanceof TooLong ? 500 : 3000);
+        if (attempt === 6) throw new Error(`${e.message}. The clock keeps its present firmware. Put it next to this device and try again.`);
+        await (e instanceof TooLong ? wait(500) : pause(device, wait));
       }
     }
     progress(1); say('Sent. The clock is restarting …'); let maker = await restart(device, log, wait);
@@ -157,6 +186,6 @@ const CLOCK = (() => {
     return Math.abs(v.getUint32(0, true) - new DataView(want.buffer).getUint32(0, true)) < 10;      // did the clock take it?
   }
 
-  return { INFO, UPDATE, MAIN, STOCK_NAME, OUR_NAME, Refusal, crc32, change, packet, connect, identify, install, timeBytes, setTime };
+  return { INFO, UPDATE, MAIN, STOCK_NAME, OUR_NAME, Refusal, crc32, change, packet, connect, link, reach, install, timeBytes, setTime };
 })();
 if (typeof module !== 'undefined') module.exports = CLOCK;

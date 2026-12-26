@@ -35,7 +35,8 @@ progress { width: 100%; height: 14px; margin-top: 16px; accent-color: var(--acce
 #say { margin: 16px 0 0; }
 #say.bad { color: var(--bad); font-weight: 600; }
 #found { margin: 0 0 14px; }
-ul { margin: 0 0 12px; padding-left: 22px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+ol { margin-bottom: 18px; }
 li { margin-bottom: 6px; }
 summary { cursor: pointer; font-weight: 600; }
 details p, details ul { margin-top: 12px; }
@@ -59,10 +60,18 @@ a { color: var(--accent); }
 <h2>Install</h2>
 <div id="nobluetooth" hidden></div>
 <div id="ready">
-<p id="intro">Put the clock next to this computer. If the Xiaomi app is open on your phone, close it, because the clock talks to only one device at a time.</p>
+<div id="intro">
+<p><b>Don’t connect the clock in the Bluetooth settings</b> of your phone or computer. It can’t finish there, and it isn’t needed. If the clock is listed there already, remove it (“Forget” or “Remove device”).</p>
+<ol>
+<li>Switch Bluetooth off on your phone. The clock talks to only one device at a time.</li>
+<li>Put the clock right next to this computer.</li>
+<li>Press “Connect” here and choose LYWSD02 in the list.</li>
+</ol>
+</div>
 <p id="found" hidden></p>
 <div class="row">
 <button id="connect" class="main">Connect</button>
+<button id="stop" hidden>Stop</button>
 <button id="install" class="main" hidden>Install calendar</button>
 <button id="time" hidden>Set the time</button>
 <button id="stock" hidden>Back to Xiaomi’s firmware</button>
@@ -77,7 +86,8 @@ a { color: var(--accent); }
 <ul>
 <li><b>The clock isn’t in the list.</b> Take its batteries out for 10 seconds and put them back in. It is easiest to reach right after that.</li>
 <li><b>The list shows LYWSD02MMC instead of LYWSD02.</b> That is the newer clock with another chip. This firmware doesn’t fit it, and this page won’t install it. There is <a href="https://pvvx.github.io/LYWSD02MMC/" rel="noreferrer">other firmware for that one</a>.</li>
-<li><b>The connection breaks off.</b> The clock simply goes on with the firmware it had. Try again.</li>
+<li><b>The connection breaks off.</b> That is harmless, the clock goes on with the firmware it had. The page tries again by itself. It helps to switch Bluetooth off on your phone and to put the clock right next to the computer.</li>
+<li><b>The clock shows its Bluetooth symbol.</b> Then it has been connected for at least 10 seconds.</li>
 <li><b>The clock shows the wrong date.</b> Connect and press “Set the time”. The date changes with the next minute.</li>
 </ul></details>
 </section>
@@ -104,7 +114,7 @@ const FIRMWARE = /*FIRMWARE*/null;
 </script>
 <script>
 const $ = id => document.getElementById(id), LAYOUTS = [['Weekday and day', 'the clearest'], ['Month, day, weekday', '1226 is 26 December'], ['Day, month, weekday as a number', 'Monday is 1']];
-let device = null, info = null, busy = false;
+let device = null, info = null, busy = false, stopped = false;
 const log = t => { $('log').textContent += `${new Date().toLocaleTimeString('en-GB')}  ${t}\n`; };
 const say = (t, bad = false) => { $('say').textContent = t; $('say').classList.toggle('bad', bad); if (t) log(t); };
 const chosen = () => Number(document.querySelector('input[name=layout]:checked').value);
@@ -118,49 +128,58 @@ function draw() {
 draw(); setInterval(draw, 10000); $('layouts').addEventListener('change', () => { draw(); show(); });
 
 function show() {
-  const on = Boolean(info && device?.gatt.connected);
+  const on = Boolean(info);
   $('connect').hidden = on; $('install').hidden = $('time').hidden = !on; $('stock').hidden = !on || info.layout === null; $('intro').hidden = on; $('found').hidden = !on;
   for (const b of document.querySelectorAll('#ready button, #layouts input')) b.disabled = busy;
-  if (!on) return;
+  $('stop').hidden = true; if (!on) return;
   const same = info.layout === chosen(); $('install').textContent = info.layout === null ? 'Install calendar' : same ? 'Install again' : 'Change to this layout'; $('install').classList.toggle('main', !same); $('time').classList.toggle('main', same);
-  $('found').textContent = `Connected: LYWSD02, display ${info.display}, ` + (info.layout === null ? `Xiaomi’s firmware ${info.firmware}.` : 'calendar firmware.') + (info.battery !== null && info.battery <= 15 ? ` The batteries are low (${info.battery} %). Put in new ones before you install.` : '');
+  $('found').textContent = `Your clock: LYWSD02, display ${info.display}, ` + (info.layout === null ? `Xiaomi’s firmware ${info.firmware}.` : 'calendar firmware.') + (info.battery !== null && info.battery <= 15 ? ` The batteries are low (${info.battery} %). Put in new ones before you install.` : '');
 }
 
+let idle = 0;                                                            // an open connection costs the clock energy, and Install connects again by itself
 async function work(f) {
   if (busy) return;
-  busy = true; show(); let lock = null; const stay = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', stay);
+  busy = true; show(); clearTimeout(idle); let lock = null; const stay = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', stay);
   try { try { lock = await navigator.wakeLock?.request('screen'); } catch {} await f(); }
   catch (e) {
     log(`${e.name}: ${e.message}`); $('bar').hidden = true;
     if (e.name === 'NotFoundError' && /adapter/i.test(e.message)) say('This computer’s Bluetooth is off, or it has none. Switch it on and try again.', true);
     else if (e.name === 'NotFoundError') say('No clock chosen. If it wasn’t in the list, take its batteries out for 10 seconds, put them back in and try again.');
-    else { say(e.message, true); if (e.telink) $('help').open = true; }
-  } finally { removeEventListener('beforeunload', stay); try { await lock?.release(); } catch {} busy = false; show(); }
+    else { say(e.message, !e.stopped); if (e.telink) $('help').open = true; }
+  } finally { removeEventListener('beforeunload', stay); try { await lock?.release(); } catch {} busy = false; show(); idle = setTimeout(() => device?.gatt.disconnect(), 120000); }
 }
 
-async function setTime(gatt) { const ok = await CLOCK.setTime(gatt); if (!ok) log('The clock answered with another time'); }
+/** Sets the time, also when the connection breaks off meanwhile, and hangs up -> what is running */
+async function setTime() {
+  say('Setting the time …');
+  for (let n = 1; ; n++) try { const now = await CLOCK.reach(device, () => {}, log); if (!await CLOCK.setTime(device.gatt)) log('The clock answered with another time'); device.gatt.disconnect(); return now; }
+    catch (e) { log(`${e.name}: ${e.message}`); if (n === 3 || e instanceof CLOCK.Refusal) throw e; }
+}
 
 $('connect').onclick = () => work(async () => {
   say('Choose your clock in the list.');
   device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'LYWSD02' }], optionalServices: [CLOCK.INFO, CLOCK.UPDATE, CLOCK.MAIN] });
-  device.addEventListener('gattserverdisconnected', () => { log('Disconnected'); if (!busy) { show(); say('The clock ended the connection. Press “Connect” when you need it again.'); } });
-  info = null; say('Connecting. This can take a minute.');
-  for (let i = 1; ; i++) try { info = await CLOCK.identify(await CLOCK.connect(device)); break; }
-    catch (e) { log(`${e.name}: ${e.message}`); if (e instanceof CLOCK.Refusal || i === 3) { device.gatt.disconnect(); throw e instanceof CLOCK.Refusal ? e : new Error('The clock can’t be reached. Take its batteries out for 10 seconds, put them back in and try again.'); } await new Promise(r => setTimeout(r, 1500)); }
+  device.addEventListener('gattserverdisconnected', () => { log('Disconnected'); });
+  info = null; stopped = false; $('connect').hidden = true; $('stop').hidden = false; $('stop').disabled = false;
+  info = await CLOCK.reach(device, say, log, () => stopped);
   log(JSON.stringify(info)); if (info.layout !== null) { document.querySelectorAll('input[name=layout]')[info.layout].checked = true; draw(); }
   say(info.layout === null ? 'This is the right clock. Ready to install.' : 'The calendar is running on this clock.');
 });
 
+$('stop').onclick = () => { stopped = true; $('stop').disabled = true; say('Stopping …'); device?.gatt.disconnect(); };
+
 async function put(image, wanted, done) {
   if (info.battery !== null && info.battery <= 15 && !confirm(`The clock’s batteries are low (${info.battery} %). Continue anyway?`)) return;
   $('bar').hidden = false; let last = -1;
-  const gatt = await CLOCK.install(device, image, wanted, say, x => { $('bar').value = x; const p = Math.floor(x * 100); if (p !== last) { last = p; $('say').textContent = p < 100 ? `Sending the new firmware: ${p} %. Keep the clock next to this device.` : $('say').textContent; } }, log);
-  say('Setting the time …'); await setTime(gatt); info = await CLOCK.identify(gatt); $('bar').hidden = true; say(done);
+  await CLOCK.install(device, image, wanted, say, x => { $('bar').value = x; const p = Math.floor(x * 100); if (p !== last) { last = p; $('say').textContent = p < 100 ? `Sending the new firmware: ${p} %. Keep the clock next to this device.` : $('say').textContent; } }, log);
+  $('bar').hidden = true;
+  try { info = await setTime(); } catch (e) { info = null; throw new Error(`The new firmware is running, only the time is not set yet. Press “Connect” and then “Set the time”. (${e.message})`); }
+  say(done);
 }
 const image = layout => { const f = FIRMWARE, stock = Uint8Array.from(atob(f.stock), c => c.charCodeAt(0)), i = layout === null ? stock : CLOCK.change(stock, f.changes[layout]); if (CLOCK.crc32(i.subarray(64)) !== (layout === null ? f.crc : f.crcs[layout])) throw new Error('The firmware in this file is damaged. Get a fresh copy of the file.'); return i; };
 $('install').onclick = () => work(() => { const l = chosen(); return put(image(l), CLOCK.OUR_NAME + (l + 1), 'Done. The calendar is running and the time is set. The right date appears with the next minute.'); });
 $('stock').onclick = () => work(() => put(image(null), CLOCK.STOCK_NAME, 'Done. Xiaomi’s firmware is running again and the time is set.'));
-$('time').onclick = () => work(async () => { say('Setting the time …'); await setTime(await CLOCK.connect(device)); say('The time is set. The display follows with the next minute.'); });
+$('time').onclick = () => work(async () => { info = await setTime(); say('The time is set. The display follows with the next minute.'); });
 $('copy').onclick = async () => { const r = getSelection(); r.selectAllChildren($('log')); try { await navigator.clipboard.writeText($('log').textContent); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Selected, press Ctrl+C'; } };
 
 if (!navigator.bluetooth) {

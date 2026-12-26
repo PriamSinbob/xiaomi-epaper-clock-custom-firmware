@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendar for the LYWSD02 clock</title>
+<style>
+:root { --ink: #26282a; --page: #ecece8; --card: #fff; --text: #1f2123; --soft: #5b5f63; --line: #d3d3cd; --accent: #1d5f4a; --on-accent: #fff; --bad: #9b2b1c; --case: #f7f7f5; --glass: #dcdcd6; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root { --page: #1a1c1d; --card: #242728; --text: #ececea; --soft: #a9adb0; --line: #3c4042; --accent: #7cc7ae; --on-accent: #10201b; --bad: #f0a093; --case: #e9e9e5; --glass: #cfcfc8; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 20px; margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+.soft { color: var(--soft); }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin-top: 20px; }
+svg { display: block; width: 100%; height: auto; }
+.case { fill: var(--case); stroke: #c9c9c3; stroke-width: 3; }
+.glass { fill: var(--glass); }
+#big { margin: 24px 0 0; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; min-width: 0; }
+legend { padding: 0; font-size: 20px; font-weight: 700; margin-bottom: 12px; }
+.option { display: block; border: 2px solid var(--line); border-radius: 12px; padding: 10px; cursor: pointer; font-size: 15px; line-height: 1.35; }
+.option:has(input:checked) { border-color: var(--accent); }
+.option:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.option span { display: flex; gap: 8px; margin-top: 10px; align-items: flex-start; }
+.option input { margin: 3px 0 0; accent-color: var(--accent); }
+button { font: inherit; font-weight: 600; min-height: 46px; padding: 9px 20px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; }
+progress { width: 100%; height: 14px; margin-top: 16px; accent-color: var(--accent); }
+#say { margin: 16px 0 0; }
+#say.bad { color: var(--bad); font-weight: 600; }
+#found { margin: 0 0 14px; }
+ul { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+details p, details ul { margin-top: 12px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; margin: 12px 0; max-height: 260px; overflow: auto; }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+@media (max-width: 600px) { fieldset { grid-template-columns: 1fr; } .option { display: grid; grid-template-columns: 42% 1fr; gap: 12px; align-items: center; } .option span { margin: 0; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Calendar for your LYWSD02 clock</h1>
+<p class="soft">Shows the date and weekday where the humidity was. Time, temperature and the face stay as they are.</p>
+<div id="big"></div>
+
+<section>
+<fieldset id="layouts"><legend>What should it show?</legend></fieldset>
+</section>
+
+<section>
+<h2>Install</h2>
+<div id="nobluetooth" hidden></div>
+<div id="ready">
+<p id="intro">Put the clock next to this computer. If the Xiaomi app is open on your phone, close it, because the clock talks to only one device at a time.</p>
+<p id="found" hidden></p>
+<div class="row">
+<button id="connect" class="main">Connect</button>
+<button id="install" class="main" hidden>Install calendar</button>
+<button id="time" hidden>Set the time</button>
+<button id="stock" hidden>Back to Xiaomi’s firmware</button>
+</div>
+<progress id="bar" max="1" value="0" hidden aria-label="Progress"></progress>
+<p id="say" role="status" aria-live="polite"></p>
+</div>
+</section>
+
+<section>
+<details id="help"><summary>If something doesn’t work</summary>
+<ul>
+<li><b>The clock isn’t in the list.</b> Take its batteries out for 10 seconds and put them back in. It is easiest to reach right after that.</li>
+<li><b>The list shows LYWSD02MMC instead of LYWSD02.</b> That is the newer clock with another chip. This firmware doesn’t fit it, and this page won’t install it. There is <a href="https://pvvx.github.io/LYWSD02MMC/" rel="noreferrer">other firmware for that one</a>.</li>
+<li><b>The connection breaks off.</b> The clock simply goes on with the firmware it had. Try again.</li>
+<li><b>The clock shows the wrong date.</b> Connect and press “Set the time”. The date changes with the next minute.</li>
+</ul></details>
+</section>
+
+<section>
+<details><summary>Good to know</summary>
+<ul>
+<li>The clock doesn’t change to summer time by itself, and it didn’t before. Connect and press “Set the time” twice a year.</li>
+<li>The new firmware goes into a second slot in the clock’s memory. Xiaomi’s stays in the other slot until you install a second time.</li>
+<li>“Back to Xiaomi’s firmware” installs version 1.1.2_0097 from this file. It works as long as the clock can be reached over Bluetooth.</li>
+<li>This was tested in an emulator with the clock’s own machine code, not on a real clock. If the new firmware failed to start Bluetooth, only a repair with wires would help. You install it at your own risk.</li>
+<li>This file contains Xiaomi’s firmware, so keep it to yourself. It loads nothing from the internet and sends nothing to anyone.</li>
+</ul></details>
+</section>
+
+<section>
+<details id="record"><summary>Log</summary><pre id="log"></pre><button id="copy">Copy</button></details>
+</section>
+</main>
+<script>
+/*GLASS*/
+/*CLOCK*/
+const FIRMWARE = /*FIRMWARE*/null;
+</script>
+<script>
+const $ = id => document.getElementById(id), LAYOUTS = [['Weekday and day', 'the clearest'], ['Month, day, weekday', '1226 is 26 December'], ['Day, month, weekday as a number', 'Monday is 1']];
+let device = null, info = null, busy = false;
+const log = t => { $('log').textContent += `${new Date().toLocaleTimeString('en-GB')}  ${t}\n`; };
+const say = (t, bad = false) => { $('say').textContent = t; $('say').classList.toggle('bad', bad); if (t) log(t); };
+const chosen = () => Number(document.querySelector('input[name=layout]:checked').value);
+
+LAYOUTS.forEach(([name, note], i) => { const l = document.createElement('label'); l.className = 'option'; l.innerHTML = `<div></div><span><input type="radio" name="layout" value="${i}"${i ? '' : ' checked'}><span style="display:block;margin:0">${name}<br><span class="soft" style="display:inline">${note}</span></span></span>`; $('layouts').append(l); });
+function draw() {
+  const now = new Date(), day = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('big').innerHTML = GLASS.svg(GLASS.fields(now, chosen()), `The clock on ${day}`);
+  document.querySelectorAll('.option > div').forEach((d, i) => { d.innerHTML = GLASS.svg(GLASS.fields(now, i), LAYOUTS[i][0]); });
+}
+draw(); setInterval(draw, 10000); $('layouts').addEventListener('change', () => { draw(); show(); });
+
+function show() {
+  const on = Boolean(info && device?.gatt.connected);
+  $('connect').hidden = on; $('install').hidden = $('time').hidden = !on; $('stock').hidden = !on || info.layout === null; $('intro').hidden = on; $('found').hidden = !on;
+  for (const b of document.querySelectorAll('#ready button, #layouts input')) b.disabled = busy;
+  if (!on) return;
+  const same = info.layout === chosen(); $('install').textContent = info.layout === null ? 'Install calendar' : same ? 'Install again' : 'Change to this layout'; $('install').classList.toggle('main', !same); $('time').classList.toggle('main', same);
+  $('found').textContent = `Connected: LYWSD02, display ${info.display}, ` + (info.layout === null ? `Xiaomi’s firmware ${info.firmware}.` : 'calendar firmware.') + (info.battery !== null && info.battery <= 15 ? ` The batteries are low (${info.battery} %). Put in new ones before you install.` : '');
+}
+
+async function work(f) {
+  if (busy) return;
+  busy = true; show(); let lock = null; const stay = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', stay);
+  try { try { lock = await navigator.wakeLock?.request('screen'); } catch {} await f(); }
+  catch (e) {
+    log(`${e.name}: ${e.message}`); $('bar').hidden = true;
+    if (e.name === 'NotFoundError' && /adapter/i.test(e.message)) say('This computer’s Bluetooth is off, or it has none. Switch it on and try again.', true);
+    else if (e.name === 'NotFoundError') say('No clock chosen. If it wasn’t in the list, take its batteries out for 10 seconds, put them back in and try again.');
+    else { say(e.message, true); if (e.telink) $('help').open = true; }
+  } finally { removeEventListener('beforeunload', stay); try { await lock?.release(); } catch {} busy = false; show(); }
+}
+
+async function setTime(gatt) { const ok = await CLOCK.setTime(gatt); if (!ok) log('The clock answered with another time'); }
+
+$('connect').onclick = () => work(async () => {
+  say('Choose your clock in the list.');
+  device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'LYWSD02' }], optionalServices: [CLOCK.INFO, CLOCK.UPDATE, CLOCK.MAIN] });
+  device.addEventListener('gattserverdisconnected', () => { log('Disconnected'); if (!busy) { show(); say('The clock ended the connection. Press “Connect” when you need it again.'); } });
+  info = null; say('Connecting. This can take a minute.');
+  for (let i = 1; ; i++) try { info = await CLOCK.identify(await CLOCK.connect(device)); break; }
+    catch (e) { log(`${e.name}: ${e.message}`); if (e instanceof CLOCK.Refusal || i === 3) { device.gatt.disconnect(); throw e instanceof CLOCK.Refusal ? e : new Error('The clock can’t be reached. Take its batteries out for 10 seconds, put them back in and try again.'); } await new Promise(r => setTimeout(r, 1500)); }
+  log(JSON.stringify(info)); if (info.layout !== null) { document.querySelectorAll('input[name=layout]')[info.layout].checked = true; draw(); }
+  say(info.layout === null ? 'This is the right clock. Ready to install.' : 'The calendar is running on this clock.');
+});
+
+async function put(image, wanted, done) {
+  if (info.battery !== null && info.battery <= 15 && !confirm(`The clock’s batteries are low (${info.battery} %). Continue anyway?`)) return;
+  $('bar').hidden = false; let last = -1;
+  const gatt = await CLOCK.install(device, image, wanted, say, x => { $('bar').value = x; const p = Math.floor(x * 100); if (p !== last) { last = p; $('say').textContent = p < 100 ? `Sending the new firmware: ${p} %. Keep the clock next to this device.` : $('say').textContent; } }, log);
+  say('Setting the time …'); await setTime(gatt); info = await CLOCK.identify(gatt); $('bar').hidden = true; say(done);
+}
+const image = layout => { const f = FIRMWARE, stock = Uint8Array.from(atob(f.stock), c => c.charCodeAt(0)), i = layout === null ? stock : CLOCK.change(stock, f.changes[layout]); if (CLOCK.crc32(i.subarray(64)) !== (layout === null ? f.crc : f.crcs[layout])) throw new Error('The firmware in this file is damaged. Get a fresh copy of the file.'); return i; };
+$('install').onclick = () => work(() => { const l = chosen(); return put(image(l), CLOCK.OUR_NAME + (l + 1), 'Done. The calendar is running and the time is set. The right date appears with the next minute.'); });
+$('stock').onclick = () => work(() => put(image(null), CLOCK.STOCK_NAME, 'Done. Xiaomi’s firmware is running again and the time is set.'));
+$('time').onclick = () => work(async () => { say('Setting the time …'); await setTime(await CLOCK.connect(device)); say('The time is set. The display follows with the next minute.'); });
+$('copy').onclick = async () => { const r = getSelection(); r.selectAllChildren($('log')); try { await navigator.clipboard.writeText($('log').textContent); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Selected, press Ctrl+C'; } };
+
+if (!navigator.bluetooth) {
+  const ios = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1, linux = /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent) && Boolean(window.chrome);
+  $('ready').hidden = true; $('nobluetooth').hidden = false;
+  $('nobluetooth').innerHTML = ios ? '<p><b>iPhones and iPads can’t install this.</b> Their browsers have no access to Bluetooth devices. Open this file on a computer with Bluetooth, in Chrome or Edge.</p>'
+    : linux ? '<p><b>Bluetooth is switched off for web pages.</b> Open <code>chrome://flags/#enable-experimental-web-platform-features</code>, choose “Enabled”, restart the browser and open this file again.</p>'
+    : '<p><b>This browser can’t use Bluetooth devices.</b> Open this file in Chrome or Edge, on a computer with Bluetooth.</p>';
+}
+log(navigator.userAgent); show();
+</script>
+</body>
+</html>

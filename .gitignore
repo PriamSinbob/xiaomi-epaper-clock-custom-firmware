@@ -1,0 +1,10 @@
+# Xiaomi's firmware, and everything that contains it: never publish
+*.img
+*.bin
+lywsd02-calendar.html
+# Build output
+*.zip
+__pycache__/
+node_modules/
+# Private
+.env*

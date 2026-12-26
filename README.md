@@ -4,9 +4,9 @@ Calendar for the Xiaomi LYWSD02 ePaper clock.
 
 ![The clock with humidity, and the three layouts with the date](preview.png)
 
-Xiaomi's firmware 1.1.2_0097 for the LYWSD02 with the Dialog chip (Bluetooth name `LYWSD02`), changed so that it shows date and weekday in place of the humidity. **Not yet tried on a real clock.** You install it at your own risk.
+Xiaomi's firmware 1.1.2_0097 for the LYWSD02 with the Dialog chip (Bluetooth name `LYWSD02`), changed so that it shows date and weekday in place of the humidity. Installed on one real clock so far: the update went through at the first attempt and the clock shows the new display. Everything else was only tested in an emulator. You install it at your own risk.
 
-The installer is a single page, `lywsd02-calendar.html`, for Chrome or Edge on a computer with Bluetooth. It is not in this repository, because it contains Xiaomi's firmware. `web/make.py` builds it, see below. Keep the finished page for yourself.
+The installer is a single page, `lywsd02-calendar.html`, for Chrome or Edge on a computer with Bluetooth. Brave switches Bluetooth off for web pages, there it does not work without changing `brave://flags`. It is not in this repository, because it contains Xiaomi's firmware. `web/make.py` builds it, see below. Keep the finished page for yourself.
 
 ## What is changed
 437 of 70,556 bytes. `firmware/build.py` lists every place and checks the old bytes before it replaces them.

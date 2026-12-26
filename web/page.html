@@ -98,7 +98,7 @@ a { color: var(--accent); }
 <li>The clock doesn’t change to summer time by itself, and it didn’t before. Connect and press “Set the time” twice a year.</li>
 <li>The new firmware goes into a second slot in the clock’s memory. Xiaomi’s stays in the other slot until you install a second time.</li>
 <li>“Back to Xiaomi’s firmware” installs version 1.1.2_0097 from this file. It works as long as the clock can be reached over Bluetooth.</li>
-<li>This was tested in an emulator with the clock’s own machine code, not on a real clock. If the new firmware failed to start Bluetooth, only a repair with wires would help. You install it at your own risk.</li>
+<li>This was tested in an emulator with the clock’s own machine code, and installed on one real clock. If the new firmware failed to start Bluetooth, only a repair with wires would help. You install it at your own risk.</li>
 <li>This file contains Xiaomi’s firmware, so keep it to yourself. It loads nothing from the internet and sends nothing to anyone.</li>
 </ul></details>
 </section>
@@ -144,6 +144,7 @@ async function work(f) {
   catch (e) {
     log(`${e.name}: ${e.message}`); $('bar').hidden = true;
     if (e.name === 'NotFoundError' && /adapter/i.test(e.message)) say('This computer’s Bluetooth is off, or it has none. Switch it on and try again.', true);
+    else if (/globally disabled/i.test(e.message)) say('This browser has Bluetooth switched off for web pages, so it can’t show the list of devices. Open this file in Chrome or Edge. In Brave you can also open brave://flags, set “Brave Web Bluetooth API” to “Enabled” and restart the browser.', true);
     else if (e.name === 'NotFoundError') say('No clock chosen. If it wasn’t in the list, take its batteries out for 10 seconds, put them back in and try again.');
     else { say(e.message, !e.stopped); if (e.telink) $('help').open = true; }
   } finally { removeEventListener('beforeunload', stay); try { await lock?.release(); } catch {} busy = false; show(); idle = setTimeout(() => device?.gatt.disconnect(), 120000); }
